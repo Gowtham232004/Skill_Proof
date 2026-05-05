@@ -170,3 +170,7 @@ export const submitChallenge = (challengeId: number, payload: SubmitChallengeReq
 
 export const getChallengeSubmissions = (challengeId: number) =>
   api.get<ChallengeSubmissionResponse[]>(`/api/challenges/${challengeId}/submissions`)
+
+// Claim Verification
+export const verifyClaim = (payload: { badgeToken: string; claimText: string }) =>
+  api.post('/api/recruiter/verify-claim', payload)

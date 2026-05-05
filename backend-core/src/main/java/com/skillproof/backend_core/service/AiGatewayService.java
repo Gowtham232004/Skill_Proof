@@ -38,9 +38,9 @@ public class AiGatewayService {
     private final ObjectMapper objectMapper;
 
     public Map<String, Object> evaluateSingleAnswer(String questionText,
-                                                    String fileRef,
-                                                    String codeContext,
-                                                    String answerText) {
+            String fileRef,
+            String codeContext,
+            String answerText) {
         try {
             Map<String, Object> answer = new HashMap<>();
             answer.put("question_id", 1);
@@ -50,10 +50,9 @@ public class AiGatewayService {
             answer.put("answer_text", answerText != null ? answerText : "");
 
             Map<String, Object> request = Map.of(
-                "session_id", 0,
-                "answers", List.of(answer),
-                "primary_language", "Unknown"
-            );
+                    "session_id", 0,
+                    "answers", List.of(answer),
+                    "primary_language", "Unknown");
 
             String requestBody = objectMapper.writeValueAsString(request);
             HttpHeaders headers = new HttpHeaders();
@@ -65,10 +64,9 @@ public class AiGatewayService {
             String response = restTemplate.postForObject(url, entity, String.class);
             if (response == null || response.isBlank()) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_EVALUATION_UNAVAILABLE",
-                    "AI evaluation service returned an empty response."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_EVALUATION_UNAVAILABLE",
+                        "AI evaluation service returned an empty response.");
             }
 
             @SuppressWarnings("unchecked")
@@ -76,47 +74,47 @@ public class AiGatewayService {
             Object resultsObj = parsed.get("results");
             if (!(resultsObj instanceof List<?> results) || results.isEmpty()) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_EVALUATION_UNAVAILABLE",
-                    "AI evaluation service returned incomplete results."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_EVALUATION_UNAVAILABLE",
+                        "AI evaluation service returned incomplete results.");
             }
 
             Object first = results.get(0);
             if (!(first instanceof Map<?, ?> firstResult)) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_EVALUATION_UNAVAILABLE",
-                    "AI evaluation service returned invalid data format."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_EVALUATION_UNAVAILABLE",
+                        "AI evaluation service returned invalid data format.");
             }
 
             Map<String, Object> normalized = new HashMap<>();
-            normalized.put("accuracy_score", firstResult.get("accuracy_score") != null ? firstResult.get("accuracy_score") : 0);
+            normalized.put("accuracy_score",
+                    firstResult.get("accuracy_score") != null ? firstResult.get("accuracy_score") : 0);
             normalized.put("depth_score", firstResult.get("depth_score") != null ? firstResult.get("depth_score") : 0);
-            normalized.put("specificity_score", firstResult.get("specificity_score") != null ? firstResult.get("specificity_score") : 0);
-            normalized.put("composite_score", firstResult.get("composite_score") != null ? firstResult.get("composite_score") : 0);
-            normalized.put("ai_feedback", firstResult.get("ai_feedback") != null ? firstResult.get("ai_feedback") : "Evaluation unavailable");
+            normalized.put("specificity_score",
+                    firstResult.get("specificity_score") != null ? firstResult.get("specificity_score") : 0);
+            normalized.put("composite_score",
+                    firstResult.get("composite_score") != null ? firstResult.get("composite_score") : 0);
+            normalized.put("ai_feedback",
+                    firstResult.get("ai_feedback") != null ? firstResult.get("ai_feedback") : "Evaluation unavailable");
             return normalized;
         } catch (RestClientException | JsonProcessingException e) {
             log.error("Single answer evaluation AI call failed", e);
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_EVALUATION_UNAVAILABLE",
-                "AI evaluation service is currently unavailable. Please try again."
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_EVALUATION_UNAVAILABLE",
+                    "AI evaluation service is currently unavailable. Please try again.");
         }
     }
 
     public Map<String, Object> evaluateAnswers(Long sessionId,
-                                            List<Map<String, Object>> answers,
-                                            String primaryLanguage) {
+            List<Map<String, Object>> answers,
+            String primaryLanguage) {
         try {
             Map<String, Object> request = Map.of(
-                "session_id", sessionId,
-                "answers", answers,
-                "primary_language", primaryLanguage != null ? primaryLanguage : "Unknown"
-            );
+                    "session_id", sessionId,
+                    "answers", answers,
+                    "primary_language", primaryLanguage != null ? primaryLanguage : "Unknown");
 
             String requestBody = objectMapper.writeValueAsString(request);
             HttpHeaders headers = new HttpHeaders();
@@ -130,11 +128,10 @@ public class AiGatewayService {
             String response = restTemplate.postForObject(url, entity, String.class);
             if (response == null || response.isBlank()) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_EVALUATION_UNAVAILABLE",
-                    "AI evaluation service returned an empty response.",
-                    Map.of("sessionId", sessionId)
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_EVALUATION_UNAVAILABLE",
+                        "AI evaluation service returned an empty response.",
+                        Map.of("sessionId", sessionId));
             }
 
             @SuppressWarnings("unchecked")
@@ -145,56 +142,51 @@ public class AiGatewayService {
         } catch (RestClientException | JsonProcessingException e) {
             log.error("Answer evaluation AI call failed for session {}", sessionId, e);
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_EVALUATION_UNAVAILABLE",
-                "AI evaluation service is currently unavailable. Please try again.",
-                Map.of("sessionId", sessionId)
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_EVALUATION_UNAVAILABLE",
+                    "AI evaluation service is currently unavailable. Please try again.",
+                    Map.of("sessionId", sessionId));
         }
     }
 
     private void validateEvaluationResponse(Map<String, Object> response, Long sessionId) {
         if (response == null || response.isEmpty()) {
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_EVALUATION_UNAVAILABLE",
-                "AI evaluation service returned no data.",
-                Map.of("sessionId", sessionId)
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_EVALUATION_UNAVAILABLE",
+                    "AI evaluation service returned no data.",
+                    Map.of("sessionId", sessionId));
         }
 
         Object status = response.get("status");
         if (!(status instanceof String statusText) || !"success".equalsIgnoreCase(statusText)) {
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_EVALUATION_UNAVAILABLE",
-                "AI evaluation service did not return a successful result.",
-                Map.of("sessionId", sessionId)
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_EVALUATION_UNAVAILABLE",
+                    "AI evaluation service did not return a successful result.",
+                    Map.of("sessionId", sessionId));
         }
 
         Object results = response.get("results");
         if (!(results instanceof List<?> resultsList) || resultsList.isEmpty()) {
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_EVALUATION_UNAVAILABLE",
-                "AI evaluation service returned incomplete results.",
-                Map.of("sessionId", sessionId)
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_EVALUATION_UNAVAILABLE",
+                    "AI evaluation service returned incomplete results.",
+                    Map.of("sessionId", sessionId));
         }
     }
 
     public Map<String, String> generateFollowUp(String originalQuestion,
-                                                 String fileRef,
-                                                 String codeContext,
-                                                 String developerAnswer) {
+            String fileRef,
+            String codeContext,
+            String developerAnswer) {
         try {
             Map<String, Object> request = Map.of(
-                "original_question", originalQuestion != null ? originalQuestion : "",
-                "file_reference", fileRef != null ? fileRef : "",
-                "code_context", codeContext != null ? codeContext : "",
-                "developer_answer", developerAnswer != null ? developerAnswer : ""
-            );
+                    "original_question", originalQuestion != null ? originalQuestion : "",
+                    "file_reference", fileRef != null ? fileRef : "",
+                    "code_context", codeContext != null ? codeContext : "",
+                    "developer_answer", developerAnswer != null ? developerAnswer : "");
 
             String requestBody = objectMapper.writeValueAsString(request);
             HttpHeaders headers = new HttpHeaders();
@@ -206,10 +198,9 @@ public class AiGatewayService {
             String response = restTemplate.postForObject(url, entity, String.class);
             if (response == null || response.isBlank()) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_FOLLOWUP_UNAVAILABLE",
-                    "AI follow-up service returned an empty response."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_FOLLOWUP_UNAVAILABLE",
+                        "AI follow-up service returned an empty response.");
             }
 
             @SuppressWarnings("unchecked")
@@ -217,45 +208,40 @@ public class AiGatewayService {
             Object status = parsed.get("status");
             if (!(status instanceof String statusText) || !"success".equalsIgnoreCase(statusText)) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_FOLLOWUP_UNAVAILABLE",
-                    "AI follow-up service did not return success status."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_FOLLOWUP_UNAVAILABLE",
+                        "AI follow-up service did not return success status.");
             }
 
             String followupQuestion = String.valueOf(parsed.getOrDefault("followup_question", "")).trim();
             String targetsIdentifier = String.valueOf(parsed.getOrDefault("targets_identifier", "")).trim();
             if (followupQuestion.isBlank()) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_FOLLOWUP_UNAVAILABLE",
-                    "AI follow-up service returned an invalid follow-up question."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_FOLLOWUP_UNAVAILABLE",
+                        "AI follow-up service returned an invalid follow-up question.");
             }
 
             return Map.of(
-                "followupQuestion", followupQuestion,
-                "targetsIdentifier", targetsIdentifier
-            );
+                    "followupQuestion", followupQuestion,
+                    "targetsIdentifier", targetsIdentifier);
         } catch (RestClientException | JsonProcessingException e) {
             log.error("Follow-up generation AI call failed", e);
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_FOLLOWUP_UNAVAILABLE",
-                "AI follow-up service is currently unavailable. Please try again."
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_FOLLOWUP_UNAVAILABLE",
+                    "AI follow-up service is currently unavailable. Please try again.");
         }
     }
 
     public Map<String, Object> generateReferenceAnswer(String questionText,
-                                                        String fileRef,
-                                                        String codeContext) {
+            String fileRef,
+            String codeContext) {
         try {
             Map<String, Object> request = Map.of(
-                "question_text", questionText != null ? questionText : "",
-                "file_reference", fileRef != null ? fileRef : "",
-                "code_context", codeContext != null ? codeContext : ""
-            );
+                    "question_text", questionText != null ? questionText : "",
+                    "file_reference", fileRef != null ? fileRef : "",
+                    "code_context", codeContext != null ? codeContext : "");
 
             String requestBody = objectMapper.writeValueAsString(request);
             HttpHeaders headers = new HttpHeaders();
@@ -267,10 +253,9 @@ public class AiGatewayService {
             String response = restTemplate.postForObject(url, entity, String.class);
             if (response == null || response.isBlank()) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_REFERENCE_ANSWER_UNAVAILABLE",
-                    "AI reference answer service returned an empty response."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_REFERENCE_ANSWER_UNAVAILABLE",
+                        "AI reference answer service returned an empty response.");
             }
 
             @SuppressWarnings("unchecked")
@@ -278,10 +263,9 @@ public class AiGatewayService {
             Object status = parsed.get("status");
             if (!(status instanceof String statusText) || !"success".equalsIgnoreCase(statusText)) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_REFERENCE_ANSWER_UNAVAILABLE",
-                    "AI reference answer service did not return success status."
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_REFERENCE_ANSWER_UNAVAILABLE",
+                        "AI reference answer service did not return success status.");
             }
 
             String referenceAnswer = String.valueOf(parsed.getOrDefault("reference_answer", "")).trim();
@@ -289,40 +273,37 @@ public class AiGatewayService {
             List<?> checkpoints = checkpointsRaw instanceof List<?> list ? list : List.of();
 
             return Map.of(
-                "referenceAnswer", referenceAnswer,
-                "reviewCheckpoints", checkpoints
-            );
+                    "referenceAnswer", referenceAnswer,
+                    "reviewCheckpoints", checkpoints);
         } catch (RestClientException | JsonProcessingException e) {
             log.error("Reference answer AI call failed", e);
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_REFERENCE_ANSWER_UNAVAILABLE",
-                "AI reference answer service is currently unavailable. Please try again."
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_REFERENCE_ANSWER_UNAVAILABLE",
+                    "AI reference answer service is currently unavailable. Please try again.");
         }
     }
 
     public List<Question> generateQuestionsViaAI(VerificationSession session,
-                                                   String codeSummary,
-                                                   String primaryLanguage,
-                                                   List<String> frameworks,
-                                                   Map<String, String> fileContents,
-                                                   int totalQuestions,
-                                                   int conceptualQuestions) {
+            String codeSummary,
+            String primaryLanguage,
+            List<String> frameworks,
+            Map<String, String> fileContents,
+            int totalQuestions,
+            int conceptualQuestions) {
 
         log.info("Calling AI service to generate questions for session {}", session.getId());
 
         try {
             // Build request payload for Python service
             Map<String, Object> request = Map.of(
-                "session_id", session.getId(),
-                "code_summary", codeSummary,
-                "primary_language", primaryLanguage,
-                "frameworks_detected", frameworks,
-                "repo_name", session.getRepoName(),
-                "total_questions", totalQuestions,
-                "conceptual_questions", conceptualQuestions
-            );
+                    "session_id", session.getId(),
+                    "code_summary", codeSummary,
+                    "primary_language", primaryLanguage,
+                    "frameworks_detected", frameworks,
+                    "repo_name", session.getRepoName(),
+                    "total_questions", totalQuestions,
+                    "conceptual_questions", conceptualQuestions);
 
             String requestBody = objectMapper.writeValueAsString(request);
 
@@ -338,11 +319,10 @@ public class AiGatewayService {
             String response = restTemplate.postForObject(url, entity, String.class);
             if (response == null || response.isBlank()) {
                 throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_QUESTION_GENERATION_UNAVAILABLE",
-                    "AI question generation service returned an empty response.",
-                    Map.of("sessionId", session.getId())
-                );
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_QUESTION_GENERATION_UNAVAILABLE",
+                        "AI question generation service returned an empty response.",
+                        Map.of("sessionId", session.getId()));
             }
             log.info("AI service responded successfully for session {}", session.getId());
 
@@ -352,69 +332,63 @@ public class AiGatewayService {
 
             if ("success".equals(responseData.get("status"))) {
                 @SuppressWarnings("unchecked")
-                List<Map<String, Object>> questionsData = 
-                    (List<Map<String, Object>>) responseData.get("questions");
+                List<Map<String, Object>> questionsData = (List<Map<String, Object>>) responseData.get("questions");
 
                 if (questionsData == null || questionsData.isEmpty()) {
                     throw new ApiException(
-                        HttpStatus.SERVICE_UNAVAILABLE,
-                        "AI_QUESTION_GENERATION_UNAVAILABLE",
-                        "AI question generation returned no questions.",
-                        Map.of("sessionId", session.getId())
-                    );
+                            HttpStatus.SERVICE_UNAVAILABLE,
+                            "AI_QUESTION_GENERATION_UNAVAILABLE",
+                            "AI question generation returned no questions.",
+                            Map.of("sessionId", session.getId()));
                 }
 
                 List<Question> questions = new ArrayList<>();
                 for (Map<String, Object> qData : questionsData) {
                     String fileRef = (String) qData.get("file_reference");
                     String rawQuestionType = qData.get("question_type") != null
-                        ? String.valueOf(qData.get("question_type"))
-                        : "CODE_GROUNDED";
+                            ? String.valueOf(qData.get("question_type"))
+                            : "CODE_GROUNDED";
                     Question.QuestionType questionType = parseQuestionType(rawQuestionType);
-                    
+
                     questions.add(Question.builder()
-                        .session(session)
-                        .questionNumber((Integer) qData.get("question_number"))
-                        .difficulty(
-                            Question.Difficulty.valueOf((String) qData.get("difficulty"))
-                        )
-                        .questionType(questionType)
-                        .fileReference(fileRef)
-                        .questionText((String) qData.get("question_text"))
-                        .codeContext(fileContents.getOrDefault(fileRef, ""))
-                        .build());
+                            .session(session)
+                            .questionNumber((Integer) qData.get("question_number"))
+                            .difficulty(
+                                    Question.Difficulty.valueOf((String) qData.get("difficulty")))
+                            .questionType(questionType)
+                            .fileReference(fileRef)
+                            .questionText((String) qData.get("question_text"))
+                            .codeContext(fileContents.getOrDefault(fileRef, ""))
+                            .build());
                 }
 
-                log.info("AI service returned {} questions for session {}", 
-                    questions.size(), session.getId());
+                log.info("AI service returned {} questions for session {}",
+                        questions.size(), session.getId());
                 return questions;
             }
 
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_QUESTION_GENERATION_UNAVAILABLE",
-                "AI question generation service did not return a successful status.",
-                Map.of("sessionId", session.getId())
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_QUESTION_GENERATION_UNAVAILABLE",
+                    "AI question generation service did not return a successful status.",
+                    Map.of("sessionId", session.getId()));
 
         } catch (RestClientException e) {
-            log.error("AI service HTTP error for session {}: {}", 
-                session.getId(), e.getMessage());
+            log.error("AI service HTTP error for session {}: {}",
+                    session.getId(), e.getMessage());
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_QUESTION_GENERATION_UNAVAILABLE",
-                "AI question generation service is currently unavailable. Please try again.",
-                Map.of("sessionId", session.getId())
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_QUESTION_GENERATION_UNAVAILABLE",
+                    "AI question generation service is currently unavailable. Please try again.",
+                    Map.of("sessionId", session.getId()));
         } catch (JsonProcessingException e) {
             log.error("AI service response parsing failed for session {}: {}",
-                session.getId(), e.getMessage(), e);
+                    session.getId(), e.getMessage(), e);
             throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_QUESTION_GENERATION_UNAVAILABLE",
-                "AI question generation service returned malformed data.",
-                Map.of("sessionId", session.getId())
-            );
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_QUESTION_GENERATION_UNAVAILABLE",
+                    "AI question generation service returned malformed data.",
+                    Map.of("sessionId", session.getId()));
         }
     }
 
@@ -428,6 +402,101 @@ public class AiGatewayService {
         } catch (IllegalArgumentException ex) {
             log.warn("Unknown question type '{}', defaulting to CODE_GROUNDED", rawQuestionType);
             return Question.QuestionType.CODE_GROUNDED;
+        }
+    }
+
+    public String generateClaimQuestion(String claimText, String skills) {
+        log.info("Generating claim-based question for claim: {}",
+                claimText.substring(0, Math.min(50, claimText.length())));
+
+        try {
+            Map<String, Object> request = Map.of(
+                    "claim_text", claimText != null ? claimText : "",
+                    "skills", skills != null ? skills : "");
+
+            String requestBody = objectMapper.writeValueAsString(request);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("X-Internal-Secret", aiServiceSecret);
+            HttpEntity<String> entity = new HttpEntity<>(requestBody, headers);
+
+            String url = aiServiceUrl + "/internal/generate-claim-question";
+            String response = restTemplate.postForObject(url, entity, String.class);
+
+            if (response == null || response.isBlank()) {
+                throw new ApiException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_CLAIM_QUESTION_UNAVAILABLE",
+                        "AI claim question generation service returned an empty response.");
+            }
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> parsed = objectMapper.readValue(response, Map.class);
+            Object status = parsed.get("status");
+
+            if (!"success".equals(status)) {
+                throw new ApiException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_CLAIM_QUESTION_UNAVAILABLE",
+                        "AI claim question generation service did not return success status.");
+            }
+
+            String question = String.valueOf(parsed.getOrDefault("question", "")).trim();
+            if (question.isBlank() || "null".equalsIgnoreCase(question)) {
+                throw new ApiException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AI_CLAIM_QUESTION_UNAVAILABLE",
+                        "AI claim question generation returned an invalid question.");
+            }
+
+            log.info("Successfully generated claim question");
+            return question;
+
+        } catch (RestClientException | JsonProcessingException e) {
+            log.error("Claim question generation AI call failed", e);
+            throw new ApiException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI_CLAIM_QUESTION_UNAVAILABLE",
+                    "AI claim question generation service is currently unavailable. Please try again.");
+        }
+    }
+
+    public String assessEvidenceStrength(String claimText, String answerText) {
+        log.info("Assessing evidence strength for claim verification");
+
+        try {
+            Map<String, Object> request = Map.of(
+                    "claim_text", claimText != null ? claimText : "",
+                    "answer_text", answerText != null ? answerText : "");
+
+            String requestBody = objectMapper.writeValueAsString(request);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("X-Internal-Secret", aiServiceSecret);
+            HttpEntity<String> entity = new HttpEntity<>(requestBody, headers);
+
+            String url = aiServiceUrl + "/internal/assess-evidence-strength";
+            String response = restTemplate.postForObject(url, entity, String.class);
+
+            if (response == null || response.isBlank()) {
+                log.warn("Evidence strength assessment returned empty response, defaulting to MEDIUM");
+                return "MEDIUM";
+            }
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> parsed = objectMapper.readValue(response, Map.class);
+            String strength = String.valueOf(parsed.getOrDefault("strength", "MEDIUM")).trim();
+
+            if (!strength.matches("(HIGH|MEDIUM|LOW)")) {
+                log.warn("Invalid strength value '{}', defaulting to MEDIUM", strength);
+                return "MEDIUM";
+            }
+
+            return strength;
+
+        } catch (RestClientException | JsonProcessingException e) {
+            log.warn("Evidence strength assessment failed, defaulting to MEDIUM", e);
+            return "MEDIUM";
         }
     }
 }

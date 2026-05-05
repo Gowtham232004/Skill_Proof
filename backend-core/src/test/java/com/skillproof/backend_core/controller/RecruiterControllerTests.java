@@ -2,6 +2,7 @@ package com.skillproof.backend_core.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -49,58 +50,58 @@ class RecruiterControllerTests {
     @Test
     void getCandidatesIncludesConceptGapFlag() {
         RecruiterController controller = new RecruiterController(
-            badgeRepository,
-            answerRepository,
-            userRepository,
-            badgeService,
-            aiGatewayService,
-            new ObjectMapper()
-        );
+                badgeRepository,
+                answerRepository,
+                userRepository,
+                badgeService,
+                aiGatewayService,
+                mock(com.skillproof.backend_core.service.RecruiterService.class),
+                mock(com.skillproof.backend_core.repository.QuickChallengeRepository.class),
+                new ObjectMapper());
 
         User recruiter = User.builder()
-            .id(1L)
-            .githubUsername("recruiter")
-            .role(User.Role.RECRUITER)
-            .build();
+                .id(1L)
+                .githubUsername("recruiter")
+                .role(User.Role.RECRUITER)
+                .build();
 
         User candidateUser = User.builder()
-            .id(2L)
-            .githubUsername("candidate")
-            .displayName("Candidate One")
-            .build();
+                .id(2L)
+                .githubUsername("candidate")
+                .displayName("Candidate One")
+                .build();
 
         VerificationSession session = VerificationSession.builder()
-            .repoName("repo")
-            .repoOwner("owner")
-            .repoLanguage("Java")
-            .build();
+                .repoName("repo")
+                .repoOwner("owner")
+                .repoLanguage("Java")
+                .build();
 
         Badge badge = Badge.builder()
-            .id(9L)
-            .user(candidateUser)
-            .session(session)
-            .verificationToken("token_1")
-            .overallScore(78)
-            .backendScore(80)
-            .apiDesignScore(75)
-            .errorHandlingScore(70)
-            .codeQualityScore(82)
-            .documentationScore(65)
-            .isActive(true)
-            .build();
+                .id(9L)
+                .user(candidateUser)
+                .session(session)
+                .verificationToken("token_1")
+                .overallScore(78)
+                .backendScore(80)
+                .apiDesignScore(75)
+                .errorHandlingScore(70)
+                .codeQualityScore(82)
+                .documentationScore(65)
+                .isActive(true)
+                .build();
 
         BadgeResponse detail = BadgeResponse.builder()
-            .valid(true)
-            .scoreByQuestionType(Map.of(
-                "CODE_GROUNDED", 82,
-                "CONCEPTUAL", 60
-            ))
-            .weightedScoringEnabled(true)
-            .codeWeightPercent(60)
-            .conceptualWeightPercent(40)
-            .followUpRequiredCount(2)
-            .followUpAnsweredCount(1)
-            .build();
+                .valid(true)
+                .scoreByQuestionType(Map.of(
+                        "CODE_GROUNDED", 82,
+                        "CONCEPTUAL", 60))
+                .weightedScoringEnabled(true)
+                .codeWeightPercent(60)
+                .conceptualWeightPercent(40)
+                .followUpRequiredCount(2)
+                .followUpAnsweredCount(1)
+                .build();
 
         when(authentication.getPrincipal()).thenReturn(1L);
         when(userRepository.findById(1L)).thenReturn(java.util.Optional.of(recruiter));

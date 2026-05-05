@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { createLiveSession, getRecruiterCandidateDetail, getRecruiterReferenceAnswer } from '@/lib/api'
+import { createLiveSession, getRecruiterCandidateDetail, getRecruiterReferenceAnswer, verifyClaim } from '@/lib/api'
 import { extractExistingLiveSessionCode, parseApiError } from '@/lib/apiError'
 import ErrorBanner from '@/app/components/ErrorBanner'
 
@@ -91,9 +91,9 @@ const truncateCodeContext = (snippet?: string, maxLines = 15) => {
 }
 
 export default function RecruiterCandidateDetailPage() {
-  const params = useParams()
+  const params = useParams() as Awaited<ReturnType<typeof useParams>>
   const router = useRouter()
-  const token = params.token as string
+  const token = (params?.token ?? '') as string
 
   const [detail, setDetail] = useState<CandidateDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -101,6 +101,13 @@ export default function RecruiterCandidateDetailPage() {
   const [referenceAnswers, setReferenceAnswers] = useState<Record<number, { referenceAnswer: string; reviewCheckpoints: string[] }>>({})
   const [referenceLoading, setReferenceLoading] = useState<Record<number, boolean>>({})
   const [liveSessionCreating, setLiveSessionCreating] = useState(false)
+  
+  // Claim verification states
+  const [showClaimModal, setShowClaimModal] = useState(false)
+  const [claimText, setClaimText] = useState('')
+  const [claimSubmitting, setClaimSubmitting] = useState(false)
+  const [challengeLink, setChallengeLink] = useState<string | null>(null)
+  
   const referenceCacheRef = useRef<Record<number, { referenceAnswer: string; reviewCheckpoints: string[] }>>({})
   const inFlightRef = useRef<Map<number, Promise<void>>>(new Map())
 
@@ -295,6 +302,26 @@ export default function RecruiterCandidateDetailPage() {
     }
   }
 
+  const handleVerifyClaim = async () => {
+    if (!claimText.trim()) {
+      setError('Please enter a claim to verify.')
+      return
+    }
+
+    setClaimSubmitting(true)
+    try {
+      const response = await verifyClaim({ badgeToken: token, claimText: claimText.trim() })
+      setChallengeLink(response.data?.candidateUrl)
+      setClaimText('')
+      setError('')
+    } catch (err) {
+      const parsed = parseApiError(err, 'Could not verify claim. Please try again.')
+      setError(parsed.message)
+    } finally {
+      setClaimSubmitting(false)
+    }
+  }
+
   return (
     <div style={{ minHeight: '100vh', background: '#000', color: '#fff', fontFamily: 'Outfit, sans-serif', padding: '24px 24px 64px' }}>
       <style>{"@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');"}</style>
@@ -317,6 +344,131 @@ export default function RecruiterCandidateDetailPage() {
             {liveSessionCreating ? 'Creating...' : 'Start Live Session'}
           </button>
         </div>
+
+        <div style={{ marginBottom: 16, border: '1px solid rgba(168,85,247,0.3)', background: 'rgba(168,85,247,0.08)', borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ color: '#A855F7', fontSize: 12, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.07em', marginBottom: 4 }}>CLAIM VERIFICATION</div>
+            <div style={{ color: 'rgba(255,255,255,0.72)', fontSize: 13 }}>Generate a custom question based on a resume claim to verify authenticity.</div>
+          </div>
+          <button
+            onClick={() => setShowClaimModal(true)}
+            disabled={claimSubmitting}
+            style={{ border: '1px solid rgba(168,85,247,0.35)', background: 'rgba(168,85,247,0.12)', color: '#A855F7', borderRadius: 10, padding: '8px 12px', cursor: 'pointer', fontWeight: 700, opacity: claimSubmitting ? 0.7 : 1 }}
+          >
+            {claimSubmitting ? 'Generating...' : 'Verify Claim'}
+          </button>
+        </div>
+
+        {showClaimModal && (
+          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+            <div style={{ background: '#0A0A0A', border: '1px solid rgba(168,85,247,0.3)', borderRadius: 16, padding: 24, maxWidth: 500, width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#A855F7' }}>Verify Candidate Claim</h2>
+                <button
+                  onClick={() => {
+                    setShowClaimModal(false)
+                    setChallengeLink(null)
+                  }}
+                  style={{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.6)', fontSize: 20, cursor: 'pointer' }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {challengeLink ? (
+                <div style={{ padding: '14px', borderRadius: 10, background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', marginBottom: 16 }}>
+                  <div style={{ color: '#10B981', fontSize: 12, fontFamily: 'JetBrains Mono, monospace', fontWeight: 700, marginBottom: 8 }}>✓ CHALLENGE CREATED</div>
+                  <div style={{ color: 'rgba(220,252,231,0.9)', fontSize: 13, marginBottom: 10 }}>
+                    A custom verification question has been generated. Share this link with the candidate:
+                  </div>
+                  <div style={{ background: 'rgba(0,0,0,0.3)', padding: '12px 10px', borderRadius: 8, border: '1px solid rgba(16,185,129,0.2)', fontFamily: 'JetBrains Mono, monospace', fontSize: 12, color: '#10B981', wordBreak: 'break-all', marginBottom: 12 }}>
+                    {challengeLink}
+                  </div>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(challengeLink)
+                    }}
+                    style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(16,185,129,0.4)', background: 'rgba(16,185,129,0.12)', color: '#10B981', fontSize: 12, fontWeight: 700, cursor: 'pointer', width: '100%' }}
+                  >
+                    Copy Link
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowClaimModal(false)
+                      setChallengeLink(null)
+                    }}
+                    style={{ marginTop: 10, padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(168,85,247,0.4)', background: 'rgba(168,85,247,0.12)', color: '#A855F7', fontSize: 12, fontWeight: 700, cursor: 'pointer', width: '100%' }}
+                  >
+                    Create Another Challenge
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label style={{ display: 'block', marginBottom: 12 }}>
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', fontFamily: 'JetBrains Mono, monospace', marginBottom: 6, fontWeight: 700 }}>RESUME CLAIM</div>
+                    <textarea
+                      value={claimText}
+                      onChange={(e) => setClaimText(e.target.value)}
+                      placeholder="e.g., Built a payment gateway using Spring Boot and RabbitMQ"
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        border: '1px solid rgba(168,85,247,0.3)',
+                        background: 'rgba(168,85,247,0.05)',
+                        color: 'rgba(255,255,255,0.9)',
+                        fontSize: 13,
+                        fontFamily: 'Outfit, sans-serif',
+                        minHeight: 100,
+                        resize: 'vertical',
+                        outline: 'none'
+                      }}
+                    />
+                  </label>
+
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button
+                      onClick={handleVerifyClaim}
+                      disabled={claimSubmitting || !claimText.trim()}
+                      style={{
+                        flex: 1,
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        border: '1px solid rgba(168,85,247,0.4)',
+                        background: 'rgba(168,85,247,0.12)',
+                        color: '#A855F7',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: claimSubmitting || !claimText.trim() ? 'not-allowed' : 'pointer',
+                        opacity: claimSubmitting || !claimText.trim() ? 0.6 : 1
+                      }}
+                    >
+                      {claimSubmitting ? 'Generating Question...' : 'Generate Verification Question'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowClaimModal(false)
+                        setClaimText('')
+                      }}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        border: '1px solid rgba(255,255,255,0.15)',
+                        background: 'transparent',
+                        color: 'rgba(255,255,255,0.6)',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         <div style={{ background: '#0A0A0A', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -450,6 +602,15 @@ export default function RecruiterCandidateDetailPage() {
 
         <div style={{ marginBottom: 10, fontSize: 11, color: 'rgba(212,255,0,0.88)', fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.08em' }}>
           EVIDENCE PANEL (MANUAL REVIEW)
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+          <button
+            onClick={() => router.push(`/recruiter/${token}/claim-challenges`)}
+            style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(168,85,247,0.3)', background: 'rgba(168,85,247,0.08)', color: '#A855F7', fontSize: 12, fontFamily: 'JetBrains Mono, monospace', cursor: 'pointer', fontWeight: 700 }}
+          >
+            View Claim Challenges
+          </button>
         </div>
 
         <div style={{ display: 'grid', gap: 12 }}>

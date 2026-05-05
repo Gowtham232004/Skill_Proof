@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.routers import questions, evaluation
+from app.routers import questions, evaluation, claim_verification
 
 load_dotenv()
 
@@ -118,6 +118,7 @@ app.add_middleware(
 
 app.include_router(questions.router, prefix="/internal", tags=["Questions"])
 app.include_router(evaluation.router, prefix="/internal", tags=["Evaluation"])
+app.include_router(claim_verification.router, prefix="/internal", tags=["Claim Verification"])
 
 
 @app.get("/health")
