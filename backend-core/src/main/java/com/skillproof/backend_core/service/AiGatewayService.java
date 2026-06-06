@@ -266,27 +266,26 @@ public class AiGatewayService {
             String url = aiServiceUrl + "/internal/generate-reference-answer";
             String response = restTemplate.postForObject(url, entity, String.class);
             if (response == null || response.isBlank()) {
-                throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_REFERENCE_ANSWER_UNAVAILABLE",
-                    "AI reference answer service returned an empty response."
-                );
+                log.warn("AI reference answer service returned empty response, using fallback");
+                return buildFallbackReferenceAnswer(questionText, fileRef, codeContext);
             }
 
             @SuppressWarnings("unchecked")
             Map<String, Object> parsed = objectMapper.readValue(response, Map.class);
             Object status = parsed.get("status");
             if (!(status instanceof String statusText) || !"success".equalsIgnoreCase(statusText)) {
-                throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_REFERENCE_ANSWER_UNAVAILABLE",
-                    "AI reference answer service did not return success status."
-                );
+                log.warn("AI reference answer returned non-success status, using fallback");
+                return buildFallbackReferenceAnswer(questionText, fileRef, codeContext);
             }
 
             String referenceAnswer = String.valueOf(parsed.getOrDefault("reference_answer", "")).trim();
             Object checkpointsRaw = parsed.get("review_checkpoints");
             List<?> checkpoints = checkpointsRaw instanceof List<?> list ? list : List.of();
+
+            if (referenceAnswer.isBlank()) {
+                log.warn("AI reference answer returned blank content, using fallback");
+                return buildFallbackReferenceAnswer(questionText, fileRef, codeContext);
+            }
 
             return Map.of(
                 "referenceAnswer", referenceAnswer,
@@ -294,12 +293,50 @@ public class AiGatewayService {
             );
         } catch (RestClientException | JsonProcessingException e) {
             log.error("Reference answer AI call failed", e);
-            throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_REFERENCE_ANSWER_UNAVAILABLE",
-                "AI reference answer service is currently unavailable. Please try again."
-            );
+            return buildFallbackReferenceAnswer(questionText, fileRef, codeContext);
         }
+    }
+
+    private Map<String, Object> buildFallbackReferenceAnswer(String questionText,
+                                                             String fileRef,
+                                                             String codeContext) {
+        String safeQuestion = questionText == null ? "" : questionText.trim();
+        String safeFileRef = fileRef == null ? "" : fileRef.trim();
+        String safeContext = codeContext == null ? "" : codeContext.trim();
+
+        StringBuilder answer = new StringBuilder();
+        answer.append("Reference guidance (fallback): ");
+        if (!safeFileRef.isBlank()) {
+            answer.append("focus on ").append(safeFileRef).append(". ");
+        }
+        if (!safeQuestion.isBlank()) {
+            answer.append("The response should directly address: ").append(safeQuestion).append(". ");
+        }
+        if (!safeContext.isBlank()) {
+            String[] lines = safeContext.split("\\R");
+            int take = Math.min(3, lines.length);
+            answer.append("Use concrete identifiers from code such as: ");
+            for (int i = 0; i < take; i++) {
+                String line = lines[i].trim();
+                if (!line.isBlank()) {
+                    answer.append(line);
+                    if (i < take - 1) {
+                        answer.append(" | ");
+                    }
+                }
+            }
+            answer.append(".");
+        }
+
+        List<String> checkpoints = new ArrayList<>();
+        checkpoints.add("Mentions exact class, method, or identifier names from the snippet");
+        checkpoints.add("Explains the behavior in relation to request flow or data handling");
+        checkpoints.add("States why the implementation choice matters for correctness or security");
+
+        return Map.of(
+            "referenceAnswer", answer.toString().trim(),
+            "reviewCheckpoints", checkpoints
+        );
     }
 
     public String generateSnippetQuestion(String codeSnippet, String fileReference, String language) {
@@ -468,12 +505,8 @@ public class AiGatewayService {
 
             String response = restTemplate.postForObject(url, entity, String.class);
             if (response == null || response.isBlank()) {
-                throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI_QUESTION_GENERATION_UNAVAILABLE",
-                    "AI question generation service returned an empty response.",
-                    Map.of("sessionId", session.getId())
-                );
+                log.warn("AI question generation returned empty response for session {}, using fallback", session.getId());
+                return buildFallbackQuestionEntities(session, fileContents, totalQuestions, conceptualQuestions);
             }
             log.info("AI service responded successfully for session {}", session.getId());
 
@@ -487,12 +520,8 @@ public class AiGatewayService {
                     (List<Map<String, Object>>) responseData.get("questions");
 
                 if (questionsData == null || questionsData.isEmpty()) {
-                    throw new ApiException(
-                        HttpStatus.SERVICE_UNAVAILABLE,
-                        "AI_QUESTION_GENERATION_UNAVAILABLE",
-                        "AI question generation returned no questions.",
-                        Map.of("sessionId", session.getId())
-                    );
+                    log.warn("AI question generation returned no questions for session {}, using fallback", session.getId());
+                    return buildFallbackQuestionEntities(session, fileContents, totalQuestions, conceptualQuestions);
                 }
 
                 List<Question> questions = new ArrayList<>();
@@ -521,32 +550,77 @@ public class AiGatewayService {
                 return questions;
             }
 
-            throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_QUESTION_GENERATION_UNAVAILABLE",
-                "AI question generation service did not return a successful status.",
-                Map.of("sessionId", session.getId())
-            );
+            log.warn("AI question generation returned non-success status for session {}, using fallback", session.getId());
+            return buildFallbackQuestionEntities(session, fileContents, totalQuestions, conceptualQuestions);
 
         } catch (RestClientException e) {
             log.error("AI service HTTP error for session {}: {}", 
                 session.getId(), e.getMessage());
-            throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_QUESTION_GENERATION_UNAVAILABLE",
-                "AI question generation service is currently unavailable. Please try again.",
-                Map.of("sessionId", session.getId())
-            );
+            return buildFallbackQuestionEntities(session, fileContents, totalQuestions, conceptualQuestions);
         } catch (JsonProcessingException e) {
             log.error("AI service response parsing failed for session {}: {}",
                 session.getId(), e.getMessage(), e);
-            throw new ApiException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "AI_QUESTION_GENERATION_UNAVAILABLE",
-                "AI question generation service returned malformed data.",
-                Map.of("sessionId", session.getId())
-            );
+            return buildFallbackQuestionEntities(session, fileContents, totalQuestions, conceptualQuestions);
         }
+    }
+
+    private List<Question> buildFallbackQuestionEntities(VerificationSession session,
+                                                          Map<String, String> fileContents,
+                                                          int totalQuestions,
+                                                          int conceptualQuestions) {
+        int safeTotal = Math.max(5, Math.min(totalQuestions, 7));
+        int safeConceptual = Math.max(0, Math.min(conceptualQuestions, safeTotal - 1));
+        List<String> fileRefs = new ArrayList<>(fileContents.keySet());
+        if (fileRefs.isEmpty()) {
+            fileRefs = List.of("project source");
+        }
+
+        List<Question> fallback = new ArrayList<>();
+        for (int i = 1; i <= safeTotal; i++) {
+            boolean conceptual = i > (safeTotal - safeConceptual);
+            String fileRef = conceptual ? "" : fileRefs.get((i - 1) % fileRefs.size());
+
+            fallback.add(Question.builder()
+                .session(session)
+                .questionNumber(i)
+                .difficulty(Question.Difficulty.valueOf(expectedDifficulty(i, safeTotal)))
+                .questionType(conceptual ? Question.QuestionType.CONCEPTUAL : Question.QuestionType.CODE_GROUNDED)
+                .fileReference(fileRef)
+                .questionText(buildFallbackQuestionText(fileRef, conceptual))
+                .codeContext(fileContents.getOrDefault(fileRef, ""))
+                .build());
+        }
+
+        log.info("Using deterministic fallback questions for session {} (total={})", session.getId(), fallback.size());
+        return fallback;
+    }
+
+    private String buildFallbackQuestionText(String fileRef, boolean conceptual) {
+        if (conceptual) {
+            return "Describe one production failure mode for this repository and explain how you would detect and mitigate it with measurable signals.";
+        }
+        String safeRef = (fileRef == null || fileRef.isBlank()) ? "this file" : fileRef;
+        return "In " + safeRef + ", explain one implementation choice and why it is more maintainable than a simpler alternative.";
+    }
+
+    private String expectedDifficulty(int index, int totalQuestions) {
+        if (totalQuestions <= 5) {
+            if (index <= 2) {
+                return "EASY";
+            }
+            if (index <= 4) {
+                return "MEDIUM";
+            }
+            return "HARD";
+        }
+
+        if (index <= 2) {
+            return "EASY";
+        }
+        if (index <= 5) {
+            return "MEDIUM";
+        }
+        return "HARD";
     }
 
     private Question.QuestionType parseQuestionType(String rawQuestionType) {

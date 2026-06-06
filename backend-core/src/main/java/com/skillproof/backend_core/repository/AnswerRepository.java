@@ -29,5 +29,14 @@ public interface AnswerRepository extends JpaRepository<Answer, Long> {
 
     Optional<Answer> findByQuestionSessionIdAndQuestionQuestionNumber(Long sessionId, Integer questionNumber);
 
+        @Query("""
+                select a
+                from Answer a
+                join fetch a.question q
+                where q.session.id = :sessionId
+                    and q.questionNumber = :questionNumber
+                """)
+        Optional<Answer> findBySessionIdAndQuestionNumberWithQuestion(Long sessionId, Integer questionNumber);
+
     Optional<Answer> findByQuestion(Question question);
 }

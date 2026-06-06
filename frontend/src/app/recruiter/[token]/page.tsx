@@ -140,6 +140,7 @@ export default function RecruiterCandidateDetailPage() {
   const [error, setError] = useState('')
   const [referenceAnswers, setReferenceAnswers] = useState<Record<number, { referenceAnswer: string; reviewCheckpoints: string[] }>>({})
   const [referenceLoading, setReferenceLoading] = useState<Record<number, boolean>>({})
+  const [referenceErrors, setReferenceErrors] = useState<Record<number, string>>({})
   const [liveSessionCreating, setLiveSessionCreating] = useState(false)
   const [sendingChallenge, setSendingChallenge] = useState(false)
   const [challengeSent, setChallengeSent] = useState<QuickChallengeResponse | null>(null)
@@ -221,21 +222,29 @@ export default function RecruiterCandidateDetailPage() {
     }
 
     setReferenceLoading(prev => ({ ...prev, [questionNumber]: true }))
+    setReferenceErrors(prev => ({ ...prev, [questionNumber]: '' }))
     const task = (async () => {
       try {
         const res = await getRecruiterReferenceAnswer(token, questionNumber, forceRefresh)
+        const rawReferenceAnswer = String(res.data?.referenceAnswer ?? '').trim()
+        const reviewCheckpoints = Array.isArray(res.data?.reviewCheckpoints)
+          ? res.data.reviewCheckpoints.map((item: unknown) => String(item)).filter(Boolean)
+          : []
+
         const payload = {
-          referenceAnswer: String(res.data?.referenceAnswer ?? '').trim(),
+          referenceAnswer: rawReferenceAnswer || 'Reference answer is unavailable from AI at the moment. Use code snippet + checkpoints for manual review.',
           reviewCheckpoints: Array.isArray(res.data?.reviewCheckpoints)
-            ? res.data.reviewCheckpoints.map((item: unknown) => String(item)).filter(Boolean)
+            ? reviewCheckpoints
             : [],
         }
         referenceCacheRef.current[questionNumber] = payload
         writeLocalReferenceCache(questionNumber, payload)
         setReferenceAnswers(prev => ({ ...prev, [questionNumber]: payload }))
+        setReferenceErrors(prev => ({ ...prev, [questionNumber]: '' }))
       } catch (err) {
         const parsed = parseApiError(err, 'Unable to load AI reference answer for this question.')
         setError(parsed.message)
+        setReferenceErrors(prev => ({ ...prev, [questionNumber]: parsed.message }))
       } finally {
         setReferenceLoading(prev => ({ ...prev, [questionNumber]: false }))
         inFlightRef.current.delete(questionNumber)
@@ -364,7 +373,7 @@ export default function RecruiterCandidateDetailPage() {
   const integrityRiskFlag = copyEvents > 0 || (detail.integrityPenaltyBreakdown?.copyPenalty ?? 0) > 0 || coachingPatternDetected
 
   const handleLoadReferenceAnswer = async (questionNumber: number) => {
-    await requestReferenceAnswer(questionNumber)
+    await requestReferenceAnswer(questionNumber, true)
   }
 
   const handleStartLiveSession = async () => {
@@ -1160,6 +1169,11 @@ export default function RecruiterCandidateDetailPage() {
                           ? 'Reference answer loaded'
                           : 'Load AI reference answer'}
                     </button>
+                    {referenceErrors[q.questionNumber] && (
+                      <div style={{ marginTop: 8, fontSize: 12, color: '#FCA5A5', lineHeight: 1.45 }}>
+                        {referenceErrors[q.questionNumber]}
+                      </div>
+                    )}
                   </div>
 
                   {referenceAnswers[q.questionNumber] && (

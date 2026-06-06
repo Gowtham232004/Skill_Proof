@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestParam;
-
+import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -197,7 +197,7 @@ public class RecruiterController {
             ));
 
         Answer answer = answerRepository
-            .findByQuestionSessionIdAndQuestionQuestionNumber(badge.getSession().getId(), questionNumber)
+            .findBySessionIdAndQuestionNumberWithQuestion(badge.getSession().getId(), questionNumber)
             .orElseThrow(() -> new ApiException(
                 HttpStatus.NOT_FOUND,
                 "ANSWER_NOT_FOUND",
@@ -218,6 +218,7 @@ public class RecruiterController {
     }
 
     @GetMapping("/candidates/{badgeToken}/questions/{questionNumber}/reference-answer")
+    @Transactional(readOnly = true)
     public ResponseEntity<Map<String, Object>> getReferenceAnswer(
             @PathVariable String badgeToken,
             @PathVariable Integer questionNumber,
@@ -235,7 +236,7 @@ public class RecruiterController {
             ));
 
         Answer answer = answerRepository
-            .findByQuestionSessionIdAndQuestionQuestionNumber(badge.getSession().getId(), questionNumber)
+            .findBySessionIdAndQuestionNumberWithQuestion(badge.getSession().getId(), questionNumber)
             .orElseThrow(() -> new ApiException(
                 HttpStatus.NOT_FOUND,
                 "ANSWER_NOT_FOUND",

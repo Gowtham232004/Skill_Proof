@@ -192,6 +192,7 @@ export const revealRecruiterCandidateAnswer = (badgeToken: string, questionNumbe
 export const getRecruiterReferenceAnswer = (badgeToken: string, questionNumber: number, refresh = false) =>
   api.get(`/api/recruiter/candidates/${badgeToken}/questions/${questionNumber}/reference-answer`, {
     params: refresh ? { refresh: true } : undefined,
+    timeout: 60000,
   })
 
 export const getNotifications = () =>
